@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEND IT — Meridian FC vs Emberwick Town · 5v5 Arcade Soccer</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #141d2e; min-height: 100%; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: Verdana, Geneva, sans-serif; }
+  #game { display: block; width: min(1280px, 100vw); height: auto; aspect-ratio: 1280 / 720;
+    background: #22304a; box-shadow: 0 0 0 1px #c9b98f, 0 18px 60px rgba(0,0,0,0.55); }
+  .foot { color: #f7efdb; opacity: 0.75; font-size: 12px; padding: 10px 16px 16px;
+    text-align: center; line-height: 1.7; max-width: 1280px; }
+  .foot b { color: #e8722a; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720"></canvas>
+<div class="foot"><b>BEND IT</b> — Meridian FC vs Emberwick Town · 5v5 arcade soccer ·
+WASD move · X / click pass · hold SPACE to bend, release to shoot · SHIFT sprint · P pause ·
+Fouls near the box are free kicks: bend it round the 3-man wall into the top corner.</div>
+<script src="src/config.js"></script>
+<script src="src/world.js"></script>
+<script src="src/input.js"></script>
+<script src="src/render.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
