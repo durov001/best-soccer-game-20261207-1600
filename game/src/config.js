@@ -1,149 +1,140 @@
-// config.js — teams, pitch, constants and the seeded RNG for BEND IT.
-// BEND IT is a 5v5 arcade soccer game: MERIDIAN FC vs EMBERWICK TOWN.
-// Twist: hold to charge a shot, release to bend the ball up to +38 degrees.
+// config.js — SUNDOWN SEVENS (written fresh for this entry).
+// Sunset 7v7: SUNSET ATHLETIC (coral orange + deep navy, home) vs
+// DUSK CITY FC (electric violet + charcoal, away) at SUNSET COAST STADIUM.
+// Signature mechanic: GOLDEN HOUR COMBOS — smart passes build a 0-100
+// combo through 5 stages; each stage sharpens the shot (+4% per stage).
+// Match: 90 scaled minutes in 150 real seconds (70s a half + half-time).
 
-const CANVAS_W = 1280;
-const CANVAS_H = 720;
+const CANVAS_W = 1024;
+const CANVAS_H = 576;
 
-// Pitch geometry (all in canvas pixels).
-const PITCH = { x: 70, y: 92, w: 1140, h: 508 };
-const GOAL_CY = PITCH.y + PITCH.h / 2;
-const GOAL_MOUTH = 112;
-const GOAL_DEPTH = 18;
+// World pitch: 105 x 68 units. Home attacks +x (right), away attacks -x.
+const PITCH_W = 105;
+const PITCH_H = 68;
+const GOAL_MOUTH = 14; // goal mouth width in world units (y 27..41)
+const GOAL_Y0 = (PITCH_H - GOAL_MOUTH) / 2;
+const GOAL_Y1 = (PITCH_H + GOAL_MOUTH) / 2;
 
-// Match timing: 90 game-minutes compressed into about 3 real minutes.
+// Match timing: 90 match-minutes compressed into 150 real seconds.
 const MATCH_MINUTES = 90;
 const HALF_MINUTES = 45;
-const REAL_SECONDS_PER_MATCH = 180;
+const REAL_SECONDS_PER_MATCH = 150;
 const MINUTES_PER_SECOND = MATCH_MINUTES / REAL_SECONDS_PER_MATCH;
 
-// The twist: maximum bend angle in degrees a fully charged shot curves.
-// A set-piece weapon: bend it ROUND the wall into the top corner.
-const MAX_CURVE_DEG = 38;
-const SPENT_CURVE_DEG = 15;
-const CHARGE_SECONDS = 0.9;
-const SHOT_RISE = 110;
-const BEND_RATE = 3.2;
-const TWIST_SENTENCE = 'HOLD TO BEND IT ROUND THE WALL — CURVE +38° INTO THE TOP CORNER.';
-const TWIST_SHORT = 'HOLD TO BEND IT — CURVE +38°';
-const WALL_SIZE = 3;
-const WALL_RANGE = 460;
+// Movement / ball.
+const PLAYER_SPEED = 26;      // world units per second
+const SPRINT_MULT = 1.45;
+const DRIBBLE_MULT = 0.9;
+const PASS_SPEED = 55;
+const SHOT_SPEED = 78;
+const TACKLE_RANGE = 3.2;
+const PICKUP_RANGE = 3.4;
+const STAMINA_DRAIN = 14;     // per second sprinting
+const STAMINA_REGEN = 7;      // per second otherwise
 
-// Movement and ball physics.
-const PLAYER_BASE_SPEED = 148;
-const SPRINT_MULTIPLIER = 1.35;
-const DRIBBLE_MULTIPLIER = 0.88;
-const BALL_ROLL_DRAG = 0.9;
-const BALL_SHOT_DRAG = 0.12;
-const PASS_SPEED = 400;
-const SHOT_BASE_SPEED = 320;
-const SHOT_CHARGE_SPEED = 260;
-const GK_DIVE_SPEED = 240;
-const TACKLE_RANGE = 15;
-const PICKUP_RANGE = 15;
-
-// Paper-ephemera palette: cream ledger, ink navy, green pitch, teal vs coral.
-const INK_NAVY = '#1e2a44';
-const INK_NAVY_SOFT = '#2c3a58';
-const CREAM = '#f7efdb';
-const CREAM_DARK = '#eadfc2';
-const PAPER_EDGE = '#c9b98f';
-const PITCH_GREEN_A = '#3d8b4f';
-const PITCH_GREEN_B = '#357e46';
-const PITCH_LINE = '#f7efdb';
-const TWIST_ORANGE = '#e8722a';
-const TWIST_ORANGE_DARK = '#b6541a';
-const STANDS_DARK = '#22304a';
-const STANDS_LIGHT = '#31436b';
-
-// Seeded RNG (xorshift128+) so staged shots reproduce exactly.
-// Written from scratch in this session: two 64-bit state words (BigInt),
-// advanced by the xorshift128+ step, seeded from one 32-bit integer by a
-// short xor-multiply ladder. Returns a function yielding floats in [0, 1).
-function seededRandom(seed) {
-  const MASK64 = (1n << 64n) - 1n;
-  // Spread the 32-bit seed into two independent 64-bit words.
-  let z = (BigInt(seed >>> 0) ^ 0x9e3779b97f4a7c15n) & MASK64;
-  const stir = () => {
-    z ^= z >> 30n;
-    z = (z * 0xa24baed4963ee407n) & MASK64;
-    z ^= z >> 27n;
-    z = (z * 0x9fb21c651e98df25n) & MASK64;
-    z ^= z >> 31n;
-    return z;
-  };
-  let s0 = stir() | 1n; // keep both words nonzero: all-zero state is stuck
-  let s1 = stir() | 1n;
-  return function nextRandom() {
-    const oldS1 = s1;
-    let x = s0;
-    s0 = oldS1;
-    x ^= (x << 23n) & MASK64;
-    s1 = (x ^ oldS1 ^ (x >> 18n) ^ (oldS1 >> 5n)) & MASK64;
-    // Top 53 bits of the summed state, scaled into [0, 1).
-    return Number(((s1 + oldS1) & MASK64) >> 11n) / 9007199254740992;
-  };
+// Golden Hour Combos: 5 stages over 0-100 combo points.
+// Stage thresholds: 0-19 / 20-39 / 40-59 / 60-84 / 85-100.
+const COMBO_STAGES = [
+  'STARTING BUILD-UP',
+  'RHYTHM',
+  'BREAKING LINES',
+  'GOLDEN HOUR ATTACK',
+  'PERFECT COMBINATION',
+];
+function comboStageFor(points) {
+  if (points >= 85) return 5;
+  if (points >= 60) return 4;
+  if (points >= 40) return 3;
+  if (points >= 20) return 2;
+  return 1;
 }
+function comboStageName(points) { return COMBO_STAGES[comboStageFor(points) - 1]; }
+// Shot bonus from the combo: +4% accuracy/power per stage, max +20%.
+// A stage-5 shot from distance is still saveable — never an auto-goal.
+function shootBonusFor(points) { return comboStageFor(points) * 0.04; }
 
-// Teams. Original names only — no real clubs, no commercial names.
+const TWIST_STRIP = 'GOLDEN HOUR COMBOS — BUILD THE COMBO, SHARPEN THE SHOT.';
+const TWIST_SHORT = 'GOLDEN HOUR COMBOS';
+const STADIUM = 'SUNSET COAST STADIUM';
+const LEAGUE = 'SUNSET LEAGUE';
+const DIVISION = 'DIVISION ONE';
+
+// Palette: sunset — warm orange horizon, deep violet sky, coral vs violet.
+const COL = {
+  skyTop: '#5b2a72', skyBot: '#ff8c42',
+  standDark: '#241536', standMid: '#3a2060',
+  pitchA: '#3f9a4e', pitchB: '#35853f', pitchLine: '#f4f8f0',
+  adDark: '#2a1445', adText: '#e8ecff',
+  home: '#ff6a3d', homeDark: '#c23a17', homeShorts: '#16233f',
+  away: '#8a5cf6', awayDark: '#5b34b8', awayShorts: '#23272e',
+  gkHome: '#ffd21f', gkAway: '#22c1a3',
+  yellow: '#ffd21f', yellowDark: '#c9a100',
+  ink: '#0b1020', panel: '#101a33', panelEdge: '#2a3a66',
+  cream: '#f7efdb', white: '#ffffff', red: '#ff5a4a', blue: '#8a5cf6',
+  green: '#37c978',
+};
+
 const TEAMS = {
   home: {
-    key: 'MER',
-    name: 'MERIDIAN FC',
-    short: 'MERIDIAN',
-    kit: '#0e7c7b',
-    kitDark: '#0a5a59',
-    kitLight: '#22a09e',
-    trim: '#f7efdb',
-    numColor: '#f7efdb',
-    gkKit: '#d9a521',
-    attackDir: 1,
+    key: 'home', name: 'SUNSET ATHLETIC', short: 'SUNSET', code: 'SUN',
+    shirt: COL.home, shirtDark: COL.homeDark, shorts: COL.homeShorts,
+    gkShirt: COL.gkHome, attackDir: 1, color: COL.home,
   },
   away: {
-    key: 'EMB',
-    name: 'EMBERWICK TOWN',
-    short: 'EMBERWICK',
-    kit: '#e85d3d',
-    kitDark: '#b23f27',
-    kitLight: '#f07f5e',
-    trim: '#f7efdb',
-    numColor: '#1e2a44',
-    gkKit: '#6b4fa1',
-    attackDir: -1,
+    key: 'away', name: 'DUSK CITY FC', short: 'DUSK CITY', code: 'DUS',
+    shirt: COL.away, shirtDark: COL.awayDark, shorts: COL.awayShorts,
+    gkShirt: COL.gkAway, attackDir: -1, color: COL.away,
   },
 };
 
-// Squad lists: 5 per side (goalkeeper + 4 outfield), with role and pace.
+// 7v7 squads (GK + 6 outfield). Anchor = home-formation position, x/y in
+// 0..1 of the pitch; away anchors are mirrored. Formation (blueprint §2):
+// GK, left DEF, right DEF, central MID, left MID, right FWD, central FWD.
+// All names are short fictional first names of our own invention.
 const SQUADS = {
   home: [
-    { num: 1, name: 'KETTLE', role: 'GOALKEEPER', spd: 58, anchor: [0.045, 0.5] },
-    { num: 4, name: 'BRANN', role: 'DEFENDER', spd: 68, anchor: [0.22, 0.5] },
-    { num: 7, name: 'OKAFOR', role: 'MIDFIELDER', spd: 78, anchor: [0.42, 0.3] },
-    { num: 11, name: 'LINDE', role: 'WINGER', spd: 88, anchor: [0.46, 0.72] },
-    { num: 9, name: 'VOSS', role: 'STRIKER', spd: 82, anchor: [0.62, 0.5] },
+    { num: 1, name: 'TOMAS',  role: 'GOALKEEPER', spd: 0.82, anchor: [0.04, 0.50] },
+    { num: 2, name: 'BIMA',   role: 'DEFENDER',   spd: 0.90, anchor: [0.24, 0.22] },
+    { num: 3, name: 'SENO',   role: 'DEFENDER',   spd: 0.88, anchor: [0.24, 0.78] },
+    { num: 4, name: 'RIAN',   role: 'MIDFIELDER', spd: 0.96, anchor: [0.44, 0.50] },
+    { num: 5, name: 'DIMAS',  role: 'MIDFIELDER', spd: 1.06, anchor: [0.52, 0.20] },
+    { num: 6, name: 'KIKO',   role: 'FORWARD',    spd: 1.05, anchor: [0.68, 0.30] },
+    { num: 7, name: 'MARCO',  role: 'FORWARD',    spd: 1.04, anchor: [0.68, 0.50] },
   ],
   away: [
-    { num: 1, name: 'MARLOW', role: 'GOALKEEPER', spd: 58, anchor: [0.045, 0.5] },
-    { num: 5, name: 'DRAY', role: 'DEFENDER', spd: 66, anchor: [0.22, 0.5] },
-    { num: 8, name: 'SOLEN', role: 'MIDFIELDER', spd: 76, anchor: [0.42, 0.68] },
-    { num: 10, name: 'FERRIS', role: 'WINGER', spd: 86, anchor: [0.46, 0.28] },
-    { num: 9, name: 'CALLOW', role: 'STRIKER', spd: 84, anchor: [0.62, 0.5] },
+    { num: 1, name: 'IVAN',   role: 'GOALKEEPER', spd: 0.82, anchor: [0.04, 0.50] },
+    { num: 2, name: 'KIAN',   role: 'DEFENDER',   spd: 0.90, anchor: [0.24, 0.24] },
+    { num: 3, name: 'ARLO',   role: 'DEFENDER',   spd: 0.88, anchor: [0.24, 0.76] },
+    { num: 4, name: 'EZRA',   role: 'MIDFIELDER', spd: 0.96, anchor: [0.44, 0.50] },
+    { num: 5, name: 'MILO',   role: 'MIDFIELDER', spd: 1.05, anchor: [0.52, 0.80] },
+    { num: 6, name: 'FELIX',  role: 'FORWARD',    spd: 1.05, anchor: [0.68, 0.70] },
+    { num: 7, name: 'NOOR',   role: 'FORWARD',    spd: 1.03, anchor: [0.68, 0.50] },
   ],
 };
 
-// Story caption lines, picked from live game state.
-const CAPTIONS = {
-  buildLeft: 'Meridian build down the left — the winger has space.',
-  buildRight: 'Emberwick switch it right — Callow is making the run.',
-  pressing: 'Emberwick press high — Meridian must move it quick.',
-  counterAttack: 'Counter on! Three against two, the pitch opens up.',
-  freeKick: 'Free kick — the No.9 bends it round the wall, top corner.',
-  wallSet: 'The wall is set — three men, keeper set. Bend it round them.',
-  shotCharged: 'He holds… holds… the bend is on — top corner!',
-  wallBeaten: 'ROUND THE WALL! The bend beats all three — top corner!',
-  wallBlocked: 'Into the wall! Straight never beats three men.',
-  goalScored: 'GOAL! The crowd rises as the net ripples.',
-  halfTime: 'Half time — both sides catch their breath.',
-  fullTime: 'Full time — the bending ball decided it.',
-  kickoff: 'Kick off — ninety minutes, one bending ball.',
+// Bench names shown as data on the full-time screen (subs, unused in 7v7).
+const BENCH = {
+  home: ['T. ALBA 8', 'J. REYES 9', 'O. FINN 10', 'L. WADE 11'],
+  away: ['R. VOSS 8', 'D. HALE 9', 'S. ORIN 10', 'M. KENT 11'],
 };
+
+// Small deterministic RNG (mulberry32) — staged shots must reproduce exactly.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+function fmtClock(minFloat) {
+  const m = Math.floor(minFloat);
+  let s = Math.round((minFloat - m) * 60);
+  let mm = m;
+  if (s === 60) { mm = m + 1; s = 0; } // 61.999' reads 62:00, not 61:60
+  return String(mm).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
